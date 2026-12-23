@@ -1,0 +1,44 @@
+
+name: Terraform CI
+
+# Trigger workflow on Pull Requests and pushes
+on:
+  pull_request:
+    branches:
+      - main
+
+  push:
+    branches:
+      - main
+
+# Give workflow read-only repository access
+permissions:
+  contents: read
+
+jobs:
+  terraform-validation:
+    name: Terraform Format and Validate
+    runs-on: ubuntu-latest
+
+    steps:
+      # Step 1: Checkout repository
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Step 2: Install Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+
+      # Step 3: Check Terraform formatting
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      # Step 4: Initialize Terraform
+      - name: Terraform Init
+        run: terraform init -backend=false -input=false
+
+      # Step 5: Validate Terraform configuration
+      - name: Terraform Validate
+        run: terraform validate
