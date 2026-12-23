@@ -8,7 +8,7 @@ variable "aws_region" {
 variable "project_name" {
   description = "Project name"
   type        = string
-  default     = "terraform-learning"
+  default     = "portfolio-devops"
 }
 
 variable "vpc_cidr" {
@@ -28,9 +28,3 @@ variable "instance_type" {
   type        = string
   default     = "t3.micro"
 }
-
-variable "my_ip" {
-  description = "Your public IP in CIDR notation"
-  type        = string
-}
-

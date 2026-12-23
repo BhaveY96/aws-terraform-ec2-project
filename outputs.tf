@@ -18,3 +18,11 @@ output "public_ip" {
 output "website_url" {
   value = "http://${aws_instance.web.public_ip}"
 }
+
+output "ec2_iam_role" {
+  value = aws_iam_role.ec2_role.name
+}
+
+output "instance_profile" {
+  value = aws_iam_instance_profile.ec2_profile.name
+}
