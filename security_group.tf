@@ -1,16 +1,8 @@
 
 resource "aws_security_group" "web_sg" {
   name        = "${var.project_name}-sg"
-  description = "Allow HTTP and restricted SSH"
+  description = "Allow HTTP access to portfolio application"
   vpc_id      = aws_vpc.main.id
-
-  ingress {
-    description = "SSH from my public IP"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.my_ip]
-  }
 
   ingress {
     description = "HTTP access"
@@ -21,6 +13,7 @@ resource "aws_security_group" "web_sg" {
   }
 
   egress {
+    description = "Allow outbound traffic"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"

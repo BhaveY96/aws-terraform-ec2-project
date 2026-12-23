@@ -31,19 +31,6 @@ jobs:
       - name: Terraform Format Check
         run: terraform fmt -check -recursive
 
-      - name: Debug OIDC Claims
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const token = await core.getIDToken('sts.amazonaws.com');
-            const payload = JSON.parse(
-              Buffer.from(token.split('.')[1], 'base64url').toString()
-            );
-
-            console.log('OIDC Subject:', payload.sub);
-            console.log('OIDC Audience:', payload.aud);
-            console.log('OIDC Issuer:', payload.iss);
-
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -61,6 +48,3 @@ jobs:
 
       - name: Terraform Plan
         run: terraform plan -input=false -no-color
-        env:
-          TF_VAR_my_ip: ${{ secrets.TF_VAR_my_ip }}
-

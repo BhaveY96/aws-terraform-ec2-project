@@ -1,6 +1,5 @@
 
-# Get latest Ubuntu 24.04 AMI
-
+# Latest Ubuntu 24.04 AMI
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"]
@@ -21,8 +20,7 @@ data "aws_ami" "ubuntu" {
   }
 }
 
-# Create VPC
-
+# VPC
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
@@ -33,8 +31,7 @@ resource "aws_vpc" "main" {
   }
 }
 
-# Create Public Subnet
-
+# Public subnet
 resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = var.public_subnet_cidr
@@ -47,7 +44,6 @@ resource "aws_subnet" "public" {
 }
 
 # Internet Gateway
-
 resource "aws_internet_gateway" "igw" {
   vpc_id = aws_vpc.main.id
 
@@ -56,8 +52,7 @@ resource "aws_internet_gateway" "igw" {
   }
 }
 
-# Route Table
-
+# Public route table
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
 
@@ -71,32 +66,35 @@ resource "aws_route_table" "public" {
   }
 }
 
-# Route Table Association
-
+# Route table association
 resource "aws_route_table_association" "public" {
   subnet_id      = aws_subnet.public.id
   route_table_id = aws_route_table.public.id
 }
 
-# Application EC2
-
+# EC2 instance
 resource "aws_instance" "web" {
   ami                         = data.aws_ami.ubuntu.id
   instance_type               = var.instance_type
   subnet_id                   = aws_subnet.public.id
   vpc_security_group_ids      = [aws_security_group.web_sg.id]
   associate_public_ip_address = true
-  key_name                    = "key1"
 
-  user_data = <<-EOF
-    #!/bin/bash
-    apt-get update -y
-    apt-get install -y nginx
-    systemctl enable nginx
-    systemctl start nginx
+  iam_instance_profile = aws_iam_instance_profile.ec2_profile.name
 
-    echo "<h1>Terraform AWS Mumbai Project</h1>" > /var/www/html/index.html
-  EOF
+  user_data                   = file("${path.module}/scripts/ec2-bootstrap.sh")
+  user_data_replace_on_change = true
+
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  root_block_device {
+    volume_type           = "gp3"
+    volume_size           = 8
+    encrypted             = true
+    delete_on_termination = true
+  }
 
   depends_on = [
     aws_route_table_association.public
