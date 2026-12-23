@@ -61,3 +61,6 @@ jobs:
 
       - name: Terraform Plan
         run: terraform plan -input=false -no-color
+        env:
+          TF_VAR_my_ip: ${{ secrets.TF_VAR_my_ip }}
+
