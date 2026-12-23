@@ -1,44 +1,51 @@
 
 name: Terraform CI
 
-# Trigger workflow on Pull Requests and pushes
 on:
   pull_request:
     branches:
       - main
-
   push:
     branches:
       - main
 
-# Give workflow read-only repository access
+# Minimum required GitHub permissions
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   terraform-validation:
-    name: Terraform Format and Validate
+    name: Terraform Format, Validate and Plan
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
 
     steps:
-      # Step 1: Checkout repository
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      # Step 2: Install Terraform
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.17.3
 
-      # Step 3: Check Terraform formatting
       - name: Terraform Format Check
         run: terraform fmt -check -recursive
 
-      # Step 4: Initialize Terraform
-      - name: Terraform Init
-        run: terraform init -backend=false -input=false
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::636051246253:role/GitHubActionsTerraformRole
+          aws-region: ap-south-1
 
-      # Step 5: Validate Terraform configuration
+      - name: Verify AWS Identity
+        run: aws sts get-caller-identity
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
       - name: Terraform Validate
         run: terraform validate
+
+      - name: Terraform Plan
+        run: terraform plan -input=false -no-color
