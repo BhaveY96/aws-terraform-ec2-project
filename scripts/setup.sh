@@ -1,3 +1,4 @@
+
 #!/bin/bash
 
 set -Eeuo pipefail
@@ -39,7 +40,7 @@ apt-get update -y
 
 # Install essential utilities
 echo "Installing essential utilities..."
-apt-get install -y git curl wget unzip gnupg
+apt-get install -y git curl wget unzip gnupg ca-certificates
 
 # Install Terraform
 if ! command -v terraform >/dev/null 2>&1; then
@@ -95,6 +96,40 @@ else
     echo "AWS CLI already installed."
 fi
 
+# Install Docker Engine
+echo "Checking Docker installation..."
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "Installing Docker Engine..."
+
+    install -m 0755 -d /etc/apt/keyrings
+
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+      -o /etc/apt/keyrings/docker.asc
+
+    chmod a+r /etc/apt/keyrings/docker.asc
+
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
+      > /etc/apt/sources.list.d/docker.list
+
+    apt-get update -y
+
+    apt-get install -y \
+      docker-ce \
+      docker-ce-cli \
+      containerd.io \
+      docker-buildx-plugin \
+      docker-compose-plugin
+else
+    echo "Docker already installed."
+fi
+
+# Enable and start Docker
+echo "Starting Docker service..."
+
+systemctl enable docker
+systemctl start docker
+
 # Verify installations
 echo ""
 echo "========== Installation Verification =========="
@@ -104,8 +139,23 @@ terraform version
 aws --version
 
 echo ""
+echo "Docker Version:"
+docker --version
+
+echo ""
+echo "Docker Compose Version:"
+docker compose version
+
+echo ""
+echo "Docker Buildx Version:"
+docker buildx version
+
+echo ""
+echo "Docker Service Status:"
+systemctl is-active docker
+
+echo ""
 echo "======================================"
 echo " Bootstrap Completed Successfully!"
 echo " Log: $LOG_FILE"
 echo "======================================"
-
