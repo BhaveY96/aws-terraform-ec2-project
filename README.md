@@ -1,112 +1,138 @@
-# AWS Infrastructure Provisioning Using Terraform
-
-![AWS](https://img.shields.io/badge/AWS-Cloud-orange?logo=amazonaws)
-![Terraform](https://img.shields.io/badge/Terraform-IaC-7B42BC?logo=terraform)
-![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu)
-![Status](https://img.shields.io/badge/Status-Completed-success)
+# AWS Infrastructure Automation using Terraform & GitHub Actions
 
 ## Project Overview
 
-This project demonstrates automated AWS infrastructure provisioning using Terraform (Infrastructure as Code).
+This project demonstrates how to provision AWS infrastructure using Terraform and automate infrastructure workflows using GitHub Actions.
 
-It provisions a VPC, public subnet, Internet Gateway, route table, security group, and EC2 instance. NGINX is installed automatically using EC2 User Data.
+It follows Infrastructure as Code (IaC) principles and uses GitHub OIDC for secure authentication between GitHub Actions and AWS.
+
+## Tech Stack
+
+- AWS
+- Terraform
+- Git & GitHub
+- GitHub Actions
+- AWS IAM
+- Amazon S3
+- GitHub OIDC
+- Linux
 
 ## Architecture
 
-**AWS Region:** Mumbai (`ap-south-1`)
+```text
+Developer
+    |
+GitHub Repository
+    |
+Pull Request
+    |
+GitHub Actions
+    |
+Terraform Format & Validate
+    |
+AWS Authentication (OIDC)
+    |
+Terraform Plan
+    |
+Manual Approval
+    |
+Terraform Apply
+    |
+AWS Infrastructure
+```
 
-- VPC: `10.0.0.0/16`
-- Public Subnet: `10.0.1.0/24`
-- EC2: Ubuntu 24.04 (`t3.micro`)
-- Web Server: NGINX
-- HTTP: Port 80
-- SSH: Port 22 (restricted to my IP)
+## Infrastructure Components
 
-## Technologies Used
+The project is designed to provision:
 
-- AWS (VPC, EC2, IAM, S3)
-- Terraform
-- Ubuntu Linux
-- NGINX
-- Git & GitHub
+- VPC and Public Subnet
+- Internet Gateway and Route Table
+- Security Groups
+- EC2 Instance
+- NGINX Web Server
 
 ## Project Structure
 
 ```text
-.
+terraform-aws-project/
+├── .github/
+│   └── workflows/
+│       └── terraform-ci.yml
 ├── backend.tf
 ├── provider.tf
-├── variables.tf
 ├── main.tf
-├── security_group.tf
+├── variables.tf
 ├── outputs.tf
 ├── .gitignore
-└── .terraform.lock.hcl
+└── README.md
 ```
 
 ## Key Implementations
 
-- Automated AWS infrastructure provisioning using Terraform.
-- Configured VPC networking and public internet access.
-- Deployed EC2 with automated NGINX installation.
-- Implemented security groups with restricted SSH access.
-- Configured S3 remote state with versioning and native state locking.
-- Managed infrastructure lifecycle using Terraform.
+- Provision AWS infrastructure using Terraform.
+- Manage remote Terraform state using Amazon S3.
+- Enable S3 versioning and encryption.
+- Configure IAM roles and least-privilege access.
+- Authenticate GitHub Actions with AWS using OIDC.
+- Automate Terraform formatting, validation and planning.
+- Implement pull request and branch protection workflows.
+- Plan manual approval before infrastructure deployment.
 
-## Deployment
+## Setup
+
+Prerequisites:
+- AWS Account
+- GitHub Account
+- Terraform CLI
+- AWS CLI
+- Git
 
 Clone the repository:
 
 ```bash
-git clone https://github.com/BhaveY96/aws-terraform-ec2-project.git
-cd aws-terraform-ec2-project
+git clone <YOUR_REPOSITORY_URL>
+cd <YOUR_PROJECT_DIRECTORY>
 ```
 
-Initialize Terraform:
+Initialize and validate Terraform:
 
 ```bash
 terraform init
-```
-
-Validate configuration:
-
-```bash
-terraform fmt -recursive
+terraform fmt -check -recursive
 terraform validate
-```
-
-Review and deploy:
-
-```bash
 terraform plan
-terraform apply
 ```
 
-Destroy infrastructure after completing the lab:
+Review the execution plan before applying any infrastructure changes.
 
-```bash
-terraform destroy
-```
+## Project Status
 
-## Key Learnings
+- [x] Terraform infrastructure configuration
+- [x] S3 remote backend setup
+- [x] IAM and GitHub OIDC configuration
+- [x] GitHub Actions CI pipeline
+- [x] Terraform Plan automation
+- [x] Branch protection and PR workflow
+- [ ] GitHub Environment approval
+- [ ] Terraform Apply automation
+- [ ] Infrastructure deployment and verification
 
-- Hands-on experience with AWS networking and EC2.
-- Practical implementation of Terraform resources, variables and outputs.
-- Terraform state management using Amazon S3.
-- IAM roles and permission management.
-- Infrastructure deployment, validation and cleanup.
+## Security Practices
 
-## Future Enhancements
+- Use IAM roles instead of static AWS access keys.
+- Use OIDC for GitHub Actions authentication.
+- Restrict SSH access.
+- Enable S3 encryption and versioning.
+- Protect the main branch.
+- Review Terraform plans before deployment.
+- Never commit secrets or state files to GitHub.
 
-- Create reusable Terraform modules.
-- Implement Dev, UAT and Production environments.
-- Integrate GitHub Actions for CI/CD.
-- Automate Terraform validation and deployment workflows.
+## Learning Outcomes
+
+Hands-on experience with AWS networking, Terraform, remote state management, IAM, OIDC authentication, CI/CD automation and infrastructure deployment workflows.
 
 ## Author
 
-**BhaveY96**
+**DevOps Learning Project**
 
-[GitHub Profile](https://github.com/BhaveY96)
-
-[Project Repository](https://github.com/BhaveY96/aws-terraform-ec2-project)
+AWS | Terraform | GitHub Actions | CI/CD | Infrastructure as Code
