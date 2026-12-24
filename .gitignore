@@ -32,3 +32,16 @@ override.tf.json
 *.bak
 *.backup
 *~
+# Local container image archives
+*.tar
+*.tar.gz
+*.tgz
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Kubernetes local credentials
+.kube/
+kubeconfig

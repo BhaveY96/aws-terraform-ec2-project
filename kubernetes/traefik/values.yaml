@@ -1,0 +1,66 @@
+
+deployment:
+  enabled: true
+  kind: Deployment
+  replicas: 1
+
+ingressClass:
+  enabled: true
+  isDefaultClass: false
+  name: traefik
+
+providers:
+  kubernetesIngress:
+    enabled: true
+    ingressClass: traefik
+    namespaces:
+      - portfolio-dev
+
+  kubernetesCRD:
+    enabled: false
+
+rbac:
+  enabled: true
+  namespaced: false
+
+api:
+  dashboard: false
+  insecure: false
+  debug: false
+
+service:
+  enabled: true
+  single: true
+  spec:
+    type: ClusterIP
+
+ports:
+  traefik:
+    enabled: true
+    expose:
+      default: false
+
+  web:
+    enabled: true
+    port: 8000
+    exposedPort: 80
+    expose:
+      default: true
+
+  websecure:
+    enabled: true
+    port: 8443
+    exposedPort: 443
+    expose:
+      default: true
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 100Mi
+  limits:
+    cpu: 300m
+    memory: 256Mi
+
+global:
+  sendAnonymousUsage: false
