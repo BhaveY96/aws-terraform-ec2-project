@@ -1,16 +1,16 @@
 
 # Stage 1: Build stage
-FROM nginx:alpine AS builder
+FROM nginx:1.28-alpine AS builder
 
 WORKDIR /usr/share/nginx/html
 
 COPY index.html .
+COPY favicon.svg .
 COPY css/ ./css/
 COPY js/ ./js/
-COPY assets/ ./assets/
 
-# Stage 2: Production runtime
-FROM nginx:alpine
+# Stage 2: Production stage
+FROM nginx:1.28-alpine
 
 RUN rm -rf /usr/share/nginx/html/*
 
