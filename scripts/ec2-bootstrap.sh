@@ -1,40 +1,57 @@
-
 #!/bin/bash
 set -Eeuo pipefail
 
 LOG_FILE="/var/log/ec2-bootstrap.log"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
-echo "Starting EC2 bootstrap..."
+export DEBIAN_FRONTEND=noninteractive
 
-# Update system packages
+echo "===== EC2 BOOTSTRAP STARTED ====="
+
+# 1. Update Ubuntu repositories
 apt-get update -y
 
-# Install required packages
-apt-get install -y docker.io awscli snapd curl
+# 2. Install Docker and dependencies
+apt-get install -y docker.io curl unzip
 
-# Enable and start Docker
+# 3. Enable and start Docker
 systemctl enable --now docker
 
-# Install SSM Agent if not already installed
-if ! snap list amazon-ssm-agent >/dev/null 2>&1; then
-    snap install amazon-ssm-agent --classic
+# 4. Install AWS CLI v2
+cd /tmp
+
+curl -fsSL \
+  "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" \
+  -o awscliv2.zip
+
+unzip -q -o awscliv2.zip
+
+if command -v aws >/dev/null 2>&1; then
+    ./aws/install --update
+else
+    ./aws/install
 fi
 
-# Enable and start SSM Agent
-systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service
-
-# Verify installations
-echo "Docker version:"
+# 5. Verify Docker
+echo "===== DOCKER VERSION ====="
 docker --version
 
-echo "AWS CLI version:"
-aws --version
-
-echo "Docker service:"
+echo "===== DOCKER SERVICE ====="
 systemctl is-active docker
 
-echo "SSM Agent service:"
-systemctl is-active snap.amazon-ssm-agent.amazon-ssm-agent.service
+# 6. Verify AWS CLI
+echo "===== AWS CLI VERSION ====="
+aws --version
 
-echo "EC2 bootstrap completed successfully."
+# 7. Verify SSM Agent
+echo "===== SSM AGENT STATUS ====="
+
+if systemctl list-unit-files | grep -q amazon-ssm-agent; then
+    systemctl enable --now amazon-ssm-agent
+elif snap list amazon-ssm-agent >/dev/null 2>&1; then
+    systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service
+else
+    echo "SSM Agent service not found. Check existing installation."
+fi
+
+echo "===== EC2 BOOTSTRAP COMPLETED SUCCESSFULLY ====="
