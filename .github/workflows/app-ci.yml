@@ -1,0 +1,45 @@
+
+name: Application CI
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "portfolio-app/**"
+      - ".github/workflows/app-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  application-validation:
+    name: Validate Portfolio Application
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Verify Application Files
+        run: |
+          test -s portfolio-app/index.html
+          test -s portfolio-app/css/style.css
+          test -s portfolio-app/js/script.js
+          test -s portfolio-app/Dockerfile
+
+          echo "Application files verified."
+
+      - name: Verify Portfolio Content
+        run: |
+          grep -q "Yash Bhave" portfolio-app/index.html
+
+          echo "Portfolio content verified."
+
+      - name: Validate Docker Build
+        run: |
+          docker build \
+            -t yash-portfolio-ci:${{ github.sha }} \
+            ./portfolio-app
+
+          echo "Docker build successful."
