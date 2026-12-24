@@ -1,0 +1,304 @@
+
+name: Deploy Portfolio to EC2
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deployment:
+        description: "Type DEPLOY to confirm"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: portfolio-ec2-deployment
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  EC2_INSTANCE_ID: i-0606658acda347936
+  ECR_REPOSITORY: yash-portfolio
+  ECR_REGISTRY: 636051246253.dkr.ecr.ap-south-1.amazonaws.com
+
+jobs:
+  deploy:
+    name: Deploy Portfolio Application
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Validate deployment confirmation
+        env:
+          CONFIRMATION: ${{ inputs.confirm_deployment }}
+        run: |
+          if [ "$CONFIRMATION" != "DEPLOY" ]; then
+            echo "Invalid deployment confirmation."
+            exit 1
+          fi
+
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::636051246253:role/GitHubActionsEC2DeployRole
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Start EC2
+        run: |
+          aws ec2 start-instances \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --region "$AWS_REGION"
+
+      - name: Wait for EC2
+        run: |
+          aws ec2 wait instance-running \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --region "$AWS_REGION"
+
+          aws ec2 wait instance-status-ok \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --region "$AWS_REGION"
+
+      - name: Wait for SSM Online
+        run: |
+          for i in {1..36}; do
+            STATUS=$(aws ssm describe-instance-information \
+              --filters "Key=InstanceIds,Values=$EC2_INSTANCE_ID" \
+              --region "$AWS_REGION" \
+              --query 'InstanceInformationList[0].PingStatus' \
+              --output text)
+
+            echo "SSM status: $STATUS"
+
+            if [ "$STATUS" = "Online" ]; then
+              exit 0
+            fi
+
+            sleep 10
+          done
+
+          echo "SSM agent did not become Online."
+          exit 1
+
+      - name: Get ECR image digest
+        id: image
+        run: |
+          DIGEST=$(aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag=latest \
+            --region "$AWS_REGION" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text)
+
+          if [ -z "$DIGEST" ] || [ "$DIGEST" = "None" ]; then
+            echo "ECR image not found."
+            exit 1
+          fi
+
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Image digest: $DIGEST"
+
+      - name: Prepare deployment script
+        env:
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          cat > deploy.sh <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+
+          REGISTRY="636051246253.dkr.ecr.ap-south-1.amazonaws.com"
+          IMAGE="636051246253.dkr.ecr.ap-south-1.amazonaws.com/yash-portfolio@${IMAGE_DIGEST}"
+
+          ROLLBACK_NAME="portfolio-app-rollback"
+          CANDIDATE="portfolio-app-candidate"
+
+          OLD_EXISTS=false
+          OLD_STOPPED=false
+          OLD_MOVED=false
+          NEW_DEPLOYMENT_ATTEMPTED=false
+          DEPLOYMENT_SUCCESSFUL=false
+
+          rollback() {
+            set +e
+
+            echo "Deployment failed. Starting rollback."
+
+            sudo docker rm -f "$CANDIDATE" >/dev/null 2>&1
+
+            if [ "$OLD_MOVED" = "true" ]; then
+              sudo docker rm -f portfolio-app >/dev/null 2>&1
+
+              if sudo docker container inspect "$ROLLBACK_NAME" >/dev/null 2>&1; then
+                sudo docker rename "$ROLLBACK_NAME" portfolio-app
+
+                if sudo docker start portfolio-app; then
+                  echo "Previous application restored."
+                else
+                  echo "ERROR: Previous application could not be restarted."
+                fi
+              else
+                echo "ERROR: Previous rollback container not found."
+              fi
+
+            elif [ "$OLD_STOPPED" = "true" ]; then
+              if sudo docker start portfolio-app; then
+                echo "Previous application restarted."
+              else
+                echo "ERROR: Previous application could not be restarted."
+              fi
+
+            elif [ "$OLD_EXISTS" = "false" ] && [ "$NEW_DEPLOYMENT_ATTEMPTED" = "true" ]; then
+              sudo docker rm -f portfolio-app >/dev/null 2>&1
+            fi
+          }
+
+          on_exit() {
+            deployment_status=$?
+            trap - EXIT
+
+            if [ "$DEPLOYMENT_SUCCESSFUL" != "true" ]; then
+              rollback
+            fi
+
+            exit "$deployment_status"
+          }
+
+          trap on_exit EXIT
+
+          echo "Checking for an existing rollback container."
+
+          if sudo docker container inspect "$ROLLBACK_NAME" >/dev/null 2>&1; then
+            echo "Existing rollback container found. Aborting deployment."
+            exit 1
+          fi
+
+          echo "Logging in to Amazon ECR."
+
+          aws ecr get-login-password --region ap-south-1 |
+            sudo docker login --username AWS --password-stdin "$REGISTRY"
+
+          echo "Pulling deployment image."
+
+          sudo docker pull "$IMAGE"
+
+          echo "Starting candidate container."
+
+          sudo docker rm -f "$CANDIDATE" >/dev/null 2>&1 || true
+
+          sudo docker run -d \
+            --name "$CANDIDATE" \
+            -p 127.0.0.1:18080:80 \
+            "$IMAGE"
+
+          sleep 5
+
+          echo "Checking candidate health."
+
+          curl -fsS http://localhost:18080/ >/dev/null
+
+          echo "Candidate health check passed."
+
+          if sudo docker container inspect portfolio-app >/dev/null 2>&1; then
+            OLD_EXISTS=true
+
+            sudo docker stop portfolio-app
+            OLD_STOPPED=true
+
+            sudo docker rename portfolio-app "$ROLLBACK_NAME"
+            OLD_MOVED=true
+          fi
+
+          sudo docker rm -f "$CANDIDATE"
+
+          echo "Starting new production container."
+
+          NEW_DEPLOYMENT_ATTEMPTED=true
+
+          sudo docker run -d \
+            --name portfolio-app \
+            --restart unless-stopped \
+            -p 80:80 \
+            "$IMAGE"
+
+          sleep 5
+
+          echo "Checking production application health."
+
+          curl -fsS http://localhost/ >/dev/null
+
+          echo "Production health check passed."
+
+          DEPLOYMENT_SUCCESSFUL=true
+
+          echo "Deployment successful."
+
+          trap - EXIT
+
+          sudo docker rm -f "$ROLLBACK_NAME" >/dev/null 2>&1 || true
+          sudo docker logout "$REGISTRY" || true
+
+          echo "DEPLOYMENT_SUCCESSFUL"
+          SCRIPT
+
+          sed -i "2i export IMAGE_DIGEST='$IMAGE_DIGEST'" deploy.sh
+
+      - name: Execute deployment through SSM
+        id: deploy
+        run: |
+          SCRIPT_CONTENT=$(cat deploy.sh)
+
+          PARAMETERS=$(jq -n \
+            --arg script "$SCRIPT_CONTENT" \
+            '{commands: [$script]}')
+
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --parameters "$PARAMETERS" \
+            --timeout-seconds 600 \
+            --region "$AWS_REGION" \
+            --query 'Command.CommandId' \
+            --output text)
+
+          echo "command_id=$COMMAND_ID" >> "$GITHUB_OUTPUT"
+          echo "SSM Command ID: $COMMAND_ID"
+
+      - name: Wait for deployment result
+        continue-on-error: true
+        run: |
+          aws ssm wait command-executed \
+            --command-id "${{ steps.deploy.outputs.command_id }}" \
+            --instance-id "$EC2_INSTANCE_ID" \
+            --region "$AWS_REGION"
+
+      - name: Display deployment logs
+        if: always() && steps.deploy.outputs.command_id != ''
+        run: |
+          aws ssm get-command-invocation \
+            --command-id "${{ steps.deploy.outputs.command_id }}" \
+            --instance-id "$EC2_INSTANCE_ID" \
+            --region "$AWS_REGION" \
+            --output json
+
+      - name: Verify deployment
+        if: always() && steps.deploy.outputs.command_id != ''
+        run: |
+          STATUS=$(aws ssm get-command-invocation \
+            --command-id "${{ steps.deploy.outputs.command_id }}" \
+            --instance-id "$EC2_INSTANCE_ID" \
+            --region "$AWS_REGION" \
+            --query Status \
+            --output text)
+
+          echo "Final deployment status: $STATUS"
+
+          if [ "$STATUS" != "Success" ]; then
+            exit 1
+          fi
